@@ -12,6 +12,15 @@ import { shotEmbeddings, shots, type Shot } from "@/lib/db/schema";
 
 const DATA_DIRECTORY = path.resolve(process.cwd(), "data/mafi-shots");
 
+const REQUIRED_AI_GATEWAY_ENV_VARS = ["AI_GATEWAY_API_KEY"] as const;
+
+function missingGatewayConfiguration(): string[] {
+  return REQUIRED_AI_GATEWAY_ENV_VARS.filter((name) => {
+    const value = process.env[name];
+    return typeof value !== "string" || value.trim().length === 0;
+  });
+}
+
 type FrontMatterValue = string | string[] | undefined;
 
 type FrontMatterResult = {
@@ -109,6 +118,21 @@ function parseValue(value: string): FrontMatterValue {
 }
 
 async function main() {
+  const missingGatewayEnv = missingGatewayConfiguration();
+
+  if (missingGatewayEnv.length > 0) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "Skipping MAFI ingestion because required AI Gateway credentials are missing:",
+      missingGatewayEnv.join(", ")
+    );
+    // eslint-disable-next-line no-console
+    console.warn(
+      "Set the missing environment variables and rerun `pnpm ingest:mafi` when credentials are available."
+    );
+    return;
+  }
+
   const files = await fs.readdir(DATA_DIRECTORY);
   const markdownFiles = files.filter((file) => file.endsWith(".md")).sort();
 

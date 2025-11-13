@@ -69,3 +69,13 @@ pnpm dev
 ```
 
 Your app template should now be running on [localhost:3000](http://localhost:3000).
+
+### MAFI shot ingestion
+
+The MAFI shot embedding ingestion step is not executed automatically during installation. When you need to refresh the dataset, make sure the required AI Gateway credentials (such as `AI_GATEWAY_API_KEY`) are available in your environment and then run:
+
+```bash
+pnpm ingest:mafi
+```
+
+If the credentials are missing, the ingestion script will exit early without modifying your database.
