@@ -86,6 +86,12 @@ function formatTimeRange(
 export const mafiPlaylistArtifact = new Artifact<"mafi-playlist", void>({
   kind: "mafi-playlist",
   description: "Playlist de planos recomendados del archivo MAFI.",
+  actions: [],
+  toolbar: [],
+  onStreamPart: () => {
+    // The mafi playlist artifact is populated in a single response and
+    // currently does not rely on streamed updates.
+  },
   content: ({ content, isLoading }) => {
     if (isLoading) {
       return (
