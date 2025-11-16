@@ -36,20 +36,24 @@
 
 ## Model Providers
 
-The chatbot now talks directly to [OpenAI](https://openai.com). The default configuration uses:
+The chatbot now routes every LLM and embedding call through the [Vercel AI Gateway](https://vercel.com/ai-gateway). By default
+the gateway targets [OpenAI](https://openai.com) models:
 
 - `gpt-4o-mini` for everyday conversations, tools, and artifacts
 - `o4-mini` when the optional reasoning mode is active
 - `gpt-4o` to power the Agente Fílmico RAG flow so playlist answers stay grounded in the retrieved archive context
 
-### OpenAI Authentication
+### Vercel AI Gateway configuration
 
-Set the `OPENAI_API_KEY` environment variable in `.env.local`. Optional knobs:
+Set `AI_GATEWAY_API_KEY` in `.env.local` when running outside of Vercel. Deployments on Vercel automatically use OIDC tokens,
+but local development and other hosts need the API key.
 
-- `OPENAI_BASE_URL`, `OPENAI_ORGANIZATION`, `OPENAI_PROJECT` customize the default client.
-- `OPENAI_FILM_AGENT_API_KEY`, `OPENAI_FILM_AGENT_BASE_URL`, `OPENAI_FILM_AGENT_ORGANIZATION`, `OPENAI_FILM_AGENT_PROJECT` override only the Agente Fílmico client when you want to route archival traffic through a separate OpenAI account or proxy.
+If the Archivo / Agente Fílmico workflow should run through a dedicated gateway connection (for example to isolate RAG traffic
+or point at a different provider), configure `AI_GATEWAY_FILM_AGENT_BASE_URL` and `AI_GATEWAY_FILM_AGENT_API_KEY`. Those knobs
+override only the Archivo models while the rest of the chatbot continues using the default gateway client.
 
-With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can continue swapping providers with just a few lines of code.
+With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can still swap providers by updating the gateway routing (for
+example, switch the model names from the `openai/*` namespace to another provider).
 
 ## Deploy Your Own
 

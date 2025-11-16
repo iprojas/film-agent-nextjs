@@ -1,10 +1,21 @@
+import { createGatewayProvider, gateway } from "@ai-sdk/gateway";
 import {
   customProvider,
   extractReasoningMiddleware,
   wrapLanguageModel,
 } from "ai";
 import { isTestEnvironment } from "../constants";
-import { filmAgentClient, openaiClient } from "./openai";
+
+const shouldUseCustomFilmAgentGateway =
+  Boolean(process.env.AI_GATEWAY_FILM_AGENT_BASE_URL) ||
+  Boolean(process.env.AI_GATEWAY_FILM_AGENT_API_KEY);
+
+const filmAgentGateway = shouldUseCustomFilmAgentGateway
+  ? createGatewayProvider({
+      baseURL: process.env.AI_GATEWAY_FILM_AGENT_BASE_URL || undefined,
+      apiKey: process.env.AI_GATEWAY_FILM_AGENT_API_KEY || undefined,
+    })
+  : gateway;
 
 export const myProvider = isTestEnvironment
   ? (() => {
@@ -27,13 +38,13 @@ export const myProvider = isTestEnvironment
     })()
   : customProvider({
       languageModels: {
-        "chat-model": openaiClient.languageModel("gpt-4o-mini"),
-        "film-agent": filmAgentClient.languageModel("gpt-4o"),
+        "chat-model": gateway.languageModel("openai/gpt-4o-mini"),
+        "film-agent": filmAgentGateway.languageModel("openai/gpt-4o"),
         "chat-model-reasoning": wrapLanguageModel({
-          model: openaiClient.languageModel("o4-mini"),
+          model: gateway.languageModel("openai/o4-mini"),
           middleware: extractReasoningMiddleware({ tagName: "think" }),
         }),
-        "title-model": openaiClient.languageModel("gpt-4o-mini"),
-        "artifact-model": openaiClient.languageModel("gpt-4o-mini"),
+        "title-model": gateway.languageModel("openai/gpt-4o-mini"),
+        "artifact-model": gateway.languageModel("openai/gpt-4o-mini"),
       },
     });
