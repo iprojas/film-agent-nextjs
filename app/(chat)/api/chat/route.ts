@@ -23,7 +23,13 @@ import type { VisibilityType } from "@/components/visibility-selector";
 import { entitlementsByUserType } from "@/lib/ai/entitlements";
 import type { ChatModel } from "@/lib/ai/models";
 import { mafiAnswerSchema, type MafiAnswer } from "@/lib/ai/mafi-schema";
-import { retrieveRelevantShots, type RetrievedShot } from "@/lib/ai/mafi-retrieval";
+import {
+  DEFAULT_RETRIEVAL_TIMEOUT_MS,
+  MafiRetrievalTimeoutError,
+  retrieveRelevantShots,
+  type RetrievedShot,
+  isAbortError,
+} from "@/lib/ai/mafi-retrieval";
 import type { MafiPlaylistDocumentContent } from "@/lib/artifacts/mafi-playlist";
 import {
   AGENTE_FILMICO_SYSTEM_PROMPT,
@@ -62,6 +68,12 @@ import { type PostRequestBody, postRequestBodySchema } from "./schema";
 export const maxDuration = 60;
 
 let globalStreamContext: ResumableStreamContext | null = null;
+
+const ARCHIVO_MODE_TIMEOUT_MS = Number(
+  process.env.ARCHIVO_MODE_TIMEOUT_MS ?? DEFAULT_RETRIEVAL_TIMEOUT_MS,
+);
+const ARCHIVO_MODE_OFFLINE_MESSAGE =
+  "No pude acceder al Archivo MAFI en este momento. El modo Archivo está temporalmente fuera de línea. Verifica la configuración del AI Gateway o la conexión con tu proveedor y vuelve a intentarlo.";
 
 const getTokenlensCatalog = cache(
   async (): Promise<ModelCatalog | undefined> => {
@@ -362,6 +374,52 @@ function createMafiPlaylistMessageStream({
   });
 }
 
+function describeTimeoutReason(error: unknown): string {
+  if (error instanceof MafiRetrievalTimeoutError) {
+    return `${error.message} (stage: ${error.stage})`;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  return "Unknown timeout";
+}
+
+function handleArchivoModeOffline({
+  dataStream,
+  stage,
+  error,
+}: {
+  dataStream: UIMessageStreamWriter<ChatMessage>;
+  stage: string;
+  error: unknown;
+}) {
+  const reason = describeTimeoutReason(error);
+
+  console.error({
+    event: "archivo_mode_timeout",
+    stage,
+    timeoutMs: ARCHIVO_MODE_TIMEOUT_MS,
+    reason,
+    error,
+  });
+
+  dataStream.merge(
+    createMafiPlaylistMessageStream({
+      text: ARCHIVO_MODE_OFFLINE_MESSAGE,
+    }),
+  );
+}
+
+function isTimeoutLikeError(error: unknown): boolean {
+  return error instanceof MafiRetrievalTimeoutError || isAbortError(error);
+}
+
 export async function POST(request: Request) {
   let requestBody: PostRequestBody;
 
@@ -471,125 +529,165 @@ export async function POST(request: Request) {
         return;
       }
 
-      let retrievedShots: RetrievedShot[] = [];
-
-      try {
-        retrievedShots = await retrieveRelevantShots(questionText);
-      } catch (error) {
-        console.error("Error retrieving MAFI shots", error);
-      }
-
-      try {
-        const retrievalContext = serializeShotsForPrompt(
-          questionText,
-          retrievedShots
+      const archivoAbortController = new AbortController();
+      const archivoTimeout = setTimeout(() => {
+        archivoAbortController.abort(
+          new Error(
+            `Archivo mode timed out after ${ARCHIVO_MODE_TIMEOUT_MS}ms`,
+          ),
         );
+      }, ARCHIVO_MODE_TIMEOUT_MS);
+      (archivoTimeout as NodeJS.Timeout).unref?.();
+      const archivoAbortSignal = archivoAbortController.signal;
 
-        const archiveModel = myProvider.languageModel("chat-model");
-        const objectResult = streamObject({
-          model: archiveModel,
-          system: AGENTE_FILMICO_SYSTEM_PROMPT,
-          prompt: retrievalContext,
-          schema: mafiAnswerSchema,
-          experimental_telemetry: {
-            isEnabled: isProductionEnvironment,
-            functionId: "stream-object-mafi-playlist",
-          },
-        });
+      try {
+        let retrievedShots: RetrievedShot[] = [];
 
-        const [answer, usage] = await Promise.all([
-          objectResult.object,
-          objectResult.usage.catch(() => undefined),
-        ]);
-
-        if (usage) {
-          try {
-            const providers = await getTokenlensCatalog();
-            const modelId = archiveModel.modelId;
-
-            if (modelId && providers) {
-              const summary = getUsage({ modelId, usage, providers });
-              finalMergedUsage = {
-                ...usage,
-                ...summary,
-                modelId,
-              } as AppUsage;
-            } else {
-              finalMergedUsage = usage as AppUsage;
-            }
-          } catch (error) {
-            console.warn("TokenLens enrichment failed", error);
-            finalMergedUsage = usage as AppUsage;
-          }
-
-          if (finalMergedUsage) {
-            dataStream.write({
-              type: "data-usage",
-              data: finalMergedUsage,
+        try {
+          retrievedShots = await retrieveRelevantShots(questionText, {
+            signal: archivoAbortSignal,
+            timeoutMs: ARCHIVO_MODE_TIMEOUT_MS,
+          });
+        } catch (error) {
+          if (isTimeoutLikeError(error)) {
+            handleArchivoModeOffline({
+              dataStream,
+              stage:
+                error instanceof MafiRetrievalTimeoutError
+                  ? `retrieval:${error.stage}`
+                  : "retrieval",
+              error,
             });
+            return;
           }
+
+          console.error("Error retrieving MAFI shots", error);
         }
 
-        const documentId = generateUUID();
-        const documentTitle = buildPlaylistDocumentTitle(questionText);
-        const documentContent = buildPlaylistDocumentContent({
-          question: questionText,
-          answer,
-          shots: retrievedShots,
-        });
+        try {
+          const retrievalContext = serializeShotsForPrompt(
+            questionText,
+            retrievedShots
+          );
 
-        await saveDocument({
-          id: documentId,
-          title: documentTitle,
-          kind: "mafi-playlist",
-          content: documentContent,
-          userId: session.user.id,
-        });
+          const archiveModel = myProvider.languageModel("chat-model");
+          const objectResult = streamObject({
+            model: archiveModel,
+            system: AGENTE_FILMICO_SYSTEM_PROMPT,
+            prompt: retrievalContext,
+            schema: mafiAnswerSchema,
+            signal: archivoAbortSignal,
+            experimental_telemetry: {
+              isEnabled: isProductionEnvironment,
+              functionId: "stream-object-mafi-playlist",
+            },
+          });
 
-        const playlistText = buildPlaylistSummary(answer);
-        const documentReference: PlaylistDocumentReference = {
-          id: documentId,
-          title: documentTitle,
-          kind: "mafi-playlist",
-        };
+          const [answer, usage] = await Promise.all([
+            objectResult.object,
+            objectResult.usage.catch(() => undefined),
+          ]);
 
-        dataStream.write({
-          type: "data-kind",
-          data: "mafi-playlist",
-          transient: true,
-        });
-        dataStream.write({
-          type: "data-id",
-          data: documentId,
-          transient: true,
-        });
-        dataStream.write({
-          type: "data-title",
-          data: documentTitle,
-          transient: true,
-        });
-        dataStream.write({ type: "data-clear", data: null, transient: true });
-        dataStream.write({
-          type: "data-textDelta",
-          data: `${documentContent}\n`,
-          transient: true,
-        });
-        dataStream.write({ type: "data-finish", data: null, transient: true });
+          if (usage) {
+            try {
+              const providers = await getTokenlensCatalog();
+              const modelId = archiveModel.modelId;
 
-        dataStream.merge(
-          createMafiPlaylistMessageStream({
-            text: playlistText,
-            document: documentReference,
-          })
-        );
-      } catch (error) {
-        console.error("Agente Fílmico flow failed", error);
-        dataStream.merge(
-          createMafiPlaylistMessageStream({
-            text:
-              "No pude crear una lista del archivo en este momento. Intenta nuevamente más tarde.",
-          })
-        );
+              if (modelId && providers) {
+                const summary = getUsage({ modelId, usage, providers });
+                finalMergedUsage = {
+                  ...usage,
+                  ...summary,
+                  modelId,
+                } as AppUsage;
+              } else {
+                finalMergedUsage = usage as AppUsage;
+              }
+            } catch (error) {
+              console.warn("TokenLens enrichment failed", error);
+              finalMergedUsage = usage as AppUsage;
+            }
+
+            if (finalMergedUsage) {
+              dataStream.write({
+                type: "data-usage",
+                data: finalMergedUsage,
+              });
+            }
+          }
+
+          const documentId = generateUUID();
+          const documentTitle = buildPlaylistDocumentTitle(questionText);
+          const documentContent = buildPlaylistDocumentContent({
+            question: questionText,
+            answer,
+            shots: retrievedShots,
+          });
+
+          await saveDocument({
+            id: documentId,
+            title: documentTitle,
+            kind: "mafi-playlist",
+            content: documentContent,
+            userId: session.user.id,
+          });
+
+          const playlistText = buildPlaylistSummary(answer);
+          const documentReference: PlaylistDocumentReference = {
+            id: documentId,
+            title: documentTitle,
+            kind: "mafi-playlist",
+          };
+
+          dataStream.write({
+            type: "data-kind",
+            data: "mafi-playlist",
+            transient: true,
+          });
+          dataStream.write({
+            type: "data-id",
+            data: documentId,
+            transient: true,
+          });
+          dataStream.write({
+            type: "data-title",
+            data: documentTitle,
+            transient: true,
+          });
+          dataStream.write({ type: "data-clear", data: null, transient: true });
+          dataStream.write({
+            type: "data-textDelta",
+            data: `${documentContent}\n`,
+            transient: true,
+          });
+          dataStream.write({ type: "data-finish", data: null, transient: true });
+
+          dataStream.merge(
+            createMafiPlaylistMessageStream({
+              text: playlistText,
+              document: documentReference,
+            })
+          );
+        } catch (error) {
+          if (isTimeoutLikeError(error)) {
+            handleArchivoModeOffline({
+              dataStream,
+              stage: "playlist-generation",
+              error,
+            });
+            return;
+          }
+
+          console.error("Agente Fílmico flow failed", error);
+          dataStream.merge(
+            createMafiPlaylistMessageStream({
+              text:
+                "No pude crear una lista del archivo en este momento. Intenta nuevamente más tarde.",
+            })
+          );
+        }
+      } finally {
+        clearTimeout(archivoTimeout);
       }
     };
 
