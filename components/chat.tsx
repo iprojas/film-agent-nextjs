@@ -35,6 +35,18 @@ import { getChatHistoryPaginationKey } from "./sidebar-history";
 import { toast } from "./toast";
 import type { VisibilityType } from "./visibility-selector";
 
+const WATCHDOG_TIMEOUT_MS = 15_000;
+
+type TelemetryGlobal = typeof window & {
+  posthog?: { capture?: (event: string, properties?: Record<string, unknown>) => void };
+  Sentry?: {
+    captureMessage?: (
+      message: string,
+      options?: { level?: string; extra?: Record<string, unknown> }
+    ) => void;
+  };
+};
+
 export function Chat({
   id,
   initialMessages,
@@ -70,6 +82,40 @@ export function Chat({
   const [messageMode, setMessageMode] = useState<MessageMode>(
     initialModel?.forcedMode ?? "default"
   );
+  const [isWatchdogDialogOpen, setIsWatchdogDialogOpen] = useState(false);
+  const [retryAvailable, setRetryAvailable] = useState(false);
+  const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleWatchdogTimeoutRef = useRef<() => void>(() => {});
+  const isStreamingRef = useRef(false);
+  const lastUserMessageRef = useRef<ChatMessage | undefined>();
+
+  const logWatchdogTelemetry = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const globalWindow = window as TelemetryGlobal;
+    console.warn("Chat watchdog timeout", { chatId: id });
+    globalWindow.posthog?.capture?.("chat_watchdog_timeout", { chatId: id });
+    globalWindow.Sentry?.captureMessage?.("chat_watchdog_timeout", {
+      level: "warning",
+      extra: { chatId: id },
+    });
+  }, [id]);
+
+  const clearWatchdogTimer = useCallback(() => {
+    if (watchdogTimerRef.current) {
+      clearTimeout(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+  }, []);
+
+  const resetWatchdogTimer = useCallback(() => {
+    clearWatchdogTimer();
+    watchdogTimerRef.current = setTimeout(() => {
+      handleWatchdogTimeoutRef.current();
+    }, WATCHDOG_TIMEOUT_MS);
+  }, [clearWatchdogTimer]);
 
   useEffect(() => {
     currentModelIdRef.current = currentModelId;
@@ -128,15 +174,23 @@ export function Chat({
       },
     }),
     onData: (dataPart) => {
+      if (isStreamingRef.current) {
+        resetWatchdogTimer();
+      }
+
       setDataStream((ds) => (ds ? [...ds, dataPart] : []));
       if (dataPart.type === "data-usage") {
         setUsage(dataPart.data);
       }
     },
     onFinish: () => {
+      clearWatchdogTimer();
+      setIsWatchdogDialogOpen(false);
       mutate(unstable_serialize(getChatHistoryPaginationKey));
     },
     onError: (error) => {
+      clearWatchdogTimer();
+      setIsWatchdogDialogOpen(false);
       if (error instanceof ChatSDKError) {
         // Check if it's a credit card error
         if (
@@ -158,6 +212,66 @@ export function Chat({
       });
     },
   });
+
+  isStreamingRef.current = status === "streaming";
+
+  useEffect(() => {
+    handleWatchdogTimeoutRef.current = () => {
+      clearWatchdogTimer();
+      stop();
+      toast({
+        type: "error",
+        description:
+          "We lost contact with the AI. Refresh or check the API connection, then try again.",
+      });
+      setIsWatchdogDialogOpen(true);
+      logWatchdogTelemetry();
+    };
+  }, [clearWatchdogTimer, logWatchdogTelemetry, stop]);
+
+  useEffect(() => {
+    if (status === "streaming") {
+      setIsWatchdogDialogOpen(false);
+      resetWatchdogTimer();
+    } else {
+      clearWatchdogTimer();
+    }
+  }, [status, resetWatchdogTimer, clearWatchdogTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearWatchdogTimer();
+    };
+  }, [clearWatchdogTimer]);
+
+  useEffect(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const message = messages[i];
+      if (message.role === "user") {
+        lastUserMessageRef.current = message;
+        setRetryAvailable(true);
+        return;
+      }
+    }
+
+    lastUserMessageRef.current = undefined;
+    setRetryAvailable(false);
+  }, [messages]);
+
+  const handleRetry = useCallback(() => {
+    const lastMessage = lastUserMessageRef.current;
+    if (!lastMessage) {
+      return;
+    }
+
+    sendMessage({
+      role: "user",
+      mode: lastMessage.mode ?? "default",
+      parts: lastMessage.parts,
+    });
+
+    setIsWatchdogDialogOpen(false);
+  }, [sendMessage]);
 
   const searchParams = useSearchParams();
   const query = searchParams.get("query");
@@ -282,6 +396,27 @@ export function Chat({
               }}
             >
               Activate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        onOpenChange={setIsWatchdogDialogOpen}
+        open={isWatchdogDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Connection interrupted</AlertDialogTitle>
+            <AlertDialogDescription>
+              We stopped receiving data from the AI. Refresh the page or check the API
+              connection, then try again. You can also retry your last message below.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Dismiss</AlertDialogCancel>
+            <AlertDialogAction disabled={!retryAvailable} onClick={handleRetry}>
+              Retry last message
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
