@@ -24,6 +24,6 @@ export const STREAM_TROUBLESHOOTING_MESSAGE =
     "",
     "Env / provider config:",
     "Correct model name?",
-    "API key / gateway token present?",
+    "API key configured?",
     "Base URL pointing to the right provider?",
   ].join("\n");

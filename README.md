@@ -36,19 +36,20 @@
 
 ## Model Providers
 
-This template uses the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) to access multiple AI models through a unified interface. The default configuration includes [xAI](https://x.ai) models (`grok-2-vision-1212`, `grok-3-mini`) routed through the gateway.
+The chatbot now talks directly to [OpenAI](https://openai.com). The default configuration uses:
 
-### AI Gateway Authentication
+- `gpt-4o-mini` for everyday conversations, tools, and artifacts
+- `o4-mini` when the optional reasoning mode is active
+- `gpt-4o` to power the Agente Fílmico RAG flow so playlist answers stay grounded in the retrieved archive context
 
-**For Vercel deployments**: Authentication is handled automatically via OIDC tokens.
+### OpenAI Authentication
 
-**For non-Vercel deployments**: You need to provide an AI Gateway API key by setting the `AI_GATEWAY_API_KEY` environment variable in your `.env.local` file.
+Set the `OPENAI_API_KEY` environment variable in `.env.local`. Optional knobs:
 
-With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can also switch to direct LLM providers like [OpenAI](https://openai.com), [Anthropic](https://anthropic.com), [Cohere](https://cohere.com/), and [many more](https://ai-sdk.dev/providers/ai-sdk-providers) with just a few lines of code.
+- `OPENAI_BASE_URL`, `OPENAI_ORGANIZATION`, `OPENAI_PROJECT` customize the default client.
+- `OPENAI_FILM_AGENT_API_KEY`, `OPENAI_FILM_AGENT_BASE_URL`, `OPENAI_FILM_AGENT_ORGANIZATION`, `OPENAI_FILM_AGENT_PROJECT` override only the Agente Fílmico client when you want to route archival traffic through a separate OpenAI account or proxy.
 
-### Archivo (`film-agent`) gateway routing
-
-Archivo mode uses the `film-agent` model id defined in [`lib/ai/providers.ts`](lib/ai/providers.ts). That entry can point to a dedicated AI Gateway connection—set `AI_GATEWAY_FILM_AGENT_BASE_URL` and/or `AI_GATEWAY_FILM_AGENT_API_KEY` in your environment to route those requests through a different base URL or API key than the default chat models. When ops teams verify the Archivo gateway connection, they should confirm that those environment variables match the credentials and endpoint of the archival deployment (as documented in [`.env.example`](.env.example)).
+With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can continue swapping providers with just a few lines of code.
 
 ## Deploy Your Own
 

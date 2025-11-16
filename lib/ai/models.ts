@@ -12,14 +12,13 @@ export type ChatModel = {
 export const chatModels: ChatModel[] = [
   {
     id: "chat-model",
-    name: "Grok Vision",
-    description: "Advanced multimodal model with vision and text capabilities",
+    name: "GPT-4o mini",
+    description: "Fast multimodal OpenAI model for everyday chat and tools",
   },
   {
     id: "chat-model-reasoning",
-    name: "Grok Reasoning",
-    description:
-      "Uses advanced chain-of-thought reasoning for complex problems",
+    name: "OpenAI o4 mini",
+    description: "Reasoning-optimized model for complex analytical prompts",
   },
   {
     id: "film-agent",

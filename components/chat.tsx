@@ -21,7 +21,8 @@ import { useArtifactSelector } from "@/hooks/use-artifact";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatVisibility } from "@/hooks/use-chat-visibility";
 import type { Vote } from "@/lib/db/schema";
-import { chatModels } from "@/lib/ai/models";
+import { DEFAULT_CHAT_MODEL, chatModels } from "@/lib/ai/models";
+import type { ChatModel } from "@/lib/ai/models";
 import { STREAM_TROUBLESHOOTING_MESSAGE } from "@/lib/constants";
 import { ChatSDKError } from "@/lib/errors";
 import type { Attachment, ChatMessage, MessageMode } from "@/lib/types";
@@ -83,6 +84,14 @@ export function Chat({
   const [messageMode, setMessageMode] = useState<MessageMode>(
     initialModel?.forcedMode ?? "default"
   );
+  const initialNonArchivoModelId =
+    initialModel?.forcedMode === "archivo"
+      ? (DEFAULT_CHAT_MODEL as ChatModel["id"])
+      : ((initialChatModel as ChatModel["id"]) ||
+        (DEFAULT_CHAT_MODEL as ChatModel["id"]));
+  const previousNonArchivoModelRef = useRef<ChatModel["id"]>(
+    initialNonArchivoModelId,
+  );
   const [lastStreamActivityAt, setLastStreamActivityAt] = useState<number | null>(null);
   const streamWatchdogTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -90,29 +99,33 @@ export function Chat({
     currentModelIdRef.current = currentModelId;
   }, [currentModelId]);
 
-  const handleModelChange = useCallback((modelId: string) => {
-    setCurrentModelId(modelId);
-    setMessageMode((prevMode) => {
-      const selectedModel = chatModels.find((model) => model.id === modelId);
-
-      if (selectedModel?.forcedMode) {
-        return selectedModel.forcedMode;
-      }
-
-      return prevMode === "archivo" ? "default" : prevMode;
-    });
-  }, []);
-
   const handleModeChange = useCallback(
     (mode: MessageMode) => {
       if (mode === "archivo" && currentModelId !== "film-agent") {
+        previousNonArchivoModelRef.current = currentModelId;
         setCurrentModelId("film-agent");
+      }
+
+      if (mode !== "archivo") {
+        setCurrentModelId((prev) => {
+          if (prev === "film-agent") {
+            return previousNonArchivoModelRef.current ||
+              (DEFAULT_CHAT_MODEL as ChatModel["id"]);
+          }
+          return prev;
+        });
       }
 
       setMessageMode(mode);
     },
     [currentModelId]
   );
+
+  useEffect(() => {
+    if (currentModelId !== "film-agent") {
+      previousNonArchivoModelRef.current = currentModelId;
+    }
+  }, [currentModelId]);
 
   const {
     messages,
@@ -339,7 +352,6 @@ export function Chat({
               chatId={id}
               input={input}
               messages={messages}
-              onModelChange={handleModelChange}
               selectedModelId={currentModelId}
               selectedVisibilityType={visibilityType}
               sendMessage={sendMessage}
