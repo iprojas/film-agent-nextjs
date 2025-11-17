@@ -20,10 +20,10 @@ function PureSuggestedActions({
   messageMode,
 }: SuggestedActionsProps) {
   const suggestedActions = [
-    "Muéstrame planos sobre eventos culturales.",
-    "Quiero ver imagenes de la Moneda.",
-    "Muéstrame sobre la identidad nacional.",
-    "¿Qué planos grabó Ignacio Rojas?",
+    "¿Qué planos evocan protestas pacíficas en el centro de Santiago?",
+    "Recomiéndame planos que trabajen el paisaje sureño con niebla o lluvia.",
+    "Muéstrame secuencias sobre oficios cotidianos y cómo se transforman.",
+    "Quiero ver planos donde aparezcan comunidades imaginando el futuro.",
   ];
 
   return (

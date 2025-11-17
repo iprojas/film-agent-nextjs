@@ -11,7 +11,9 @@ export type RetrievedShot = Shot & {
   similarity: number;
 };
 
-const DEFAULT_RESULT_LIMIT = 12;
+// Slightly widen the retrieval window so Agente Fílmico can traer asociaciones más abiertas
+// (temas, atmósferas) sin perder el orden por similitud.
+const DEFAULT_RESULT_LIMIT = 18;
 const MAX_RESULT_LIMIT = 50;
 const DEFAULT_RETRIEVAL_TIMEOUT_MS = 12_000;
 const embeddingModel = gateway.textEmbeddingModel("openai/text-embedding-3-small");

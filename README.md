@@ -1,99 +1,32 @@
-<a href="https://chat.vercel.ai/">
-  <img alt="Next.js 14 and App Router-ready AI chatbot." src="app/(chat)/opengraph-image.png">
-  <h1 align="center">Chat SDK</h1>
-</a>
+# Agente Fílmico
 
-<p align="center">
-    Chat SDK is a free, open-source template built with Next.js and the AI SDK that helps you quickly build powerful chatbot applications.
-</p>
+Agente Fílmico es un mediador conversacional del archivo MAFI. Te permite explorar los microdocumentales chilenos del Movimiento de Acción por la Infancia (2011–2024) haciendo preguntas en lenguaje natural sobre temas, lugares o sensaciones. El agente sugiere planos, explica por qué los eligió y propone rutas para seguir indagando.
 
-<p align="center">
-  <a href="https://chat-sdk.dev"><strong>Read Docs</strong></a> ·
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#model-providers"><strong>Model Providers</strong></a> ·
-  <a href="#deploy-your-own"><strong>Deploy Your Own</strong></a> ·
-  <a href="#running-locally"><strong>Running locally</strong></a>
-</p>
-<br/>
+## Enfoque y orientación del proyecto
 
-## Features
+- **Archivo que se co-narra**: el agente conversa contigo para construir recorridos dentro del archivo, no solo entrega resultados literales.
+- **Investigación-creación**: está pensado para docentes, mediadores culturales y personas curiosas que quieran relacionar los planos con ideas, emociones o contextos históricos.
+- **Mediación pedagógica**: responde en español y en segunda persona, diferenciando lo que proviene del archivo MAFI de referencias más generales.
 
-- [Next.js](https://nextjs.org) App Router
-  - Advanced routing for seamless navigation and performance
-  - React Server Components (RSCs) and Server Actions for server-side rendering and increased performance
-- [AI SDK](https://ai-sdk.dev/docs/introduction)
-  - Unified API for generating text, structured objects, and tool calls with LLMs
-  - Hooks for building dynamic chat and generative user interfaces
-  - Supports OpenAI (default), Anthropic, Fireworks, and other model providers
-- [shadcn/ui](https://ui.shadcn.com)
-  - Styling with [Tailwind CSS](https://tailwindcss.com)
-  - Component primitives from [Radix UI](https://radix-ui.com) for accessibility and flexibility
-- Data Persistence
-  - [Neon Serverless Postgres](https://vercel.com/marketplace/neon) for saving chat history and user data
-  - [Vercel Blob](https://vercel.com/storage/blob) for efficient file storage
-- [Auth.js](https://authjs.dev)
-  - Simple and secure authentication
+## Plataformas y frameworks utilizados
 
-## Model Providers
+- **Next.js**: framework para la interfaz web y la navegación fluida.
+- **Vercel**: plataforma donde se aloja la aplicación y se gestionan los despliegues.
+- **Vercel AI Gateway**: conecta con los modelos de IA de forma segura y escalable.
+- **AI SDK**: librería que facilita el uso de modelos de IA, embeddings y respuestas estructuradas.
+- **Chat SDK**: capa que aporta la experiencia de chat, historial, workspaces y artifacts visuales.
+- **Postgres + Drizzle + pgvector**: base de datos que guarda los planos y sus representaciones vectoriales para buscar por similitud.
+- **Vimeo**: alojamiento de los videos; la aplicación integra su reproductor para mostrar los planos recomendados.
 
-This template uses the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) to access multiple AI models through a unified interface. The default configuration now uses OpenAI models (`gpt-4o`, `gpt-4o-mini`) routed through the gateway.
+No necesitas conocer los detalles técnicos para usar Agente Fílmico; esta lista es solo contexto.
 
-### AI Gateway Authentication
+## Modo de uso (alto nivel)
 
-**For Vercel deployments**: Authentication is handled automatically via OIDC tokens.
+1. Entra al sitio y escribe una pregunta o consigna (por ejemplo: "Busco planos que muestren el atardecer en el desierto" o "¿Cómo aparece el trabajo comunitario en los registros de MAFI?").
+2. Revisa las recomendaciones de planos: cada uno incluye un título, el motivo de la sugerencia y el video reproducible desde Vimeo.
+3. Usa las preguntas sugeridas o pide nuevas rutas para seguir explorando atmósferas, lugares, personajes o gestos que te interesen.
 
-**For non-Vercel deployments**: You need to provide an AI Gateway API key by setting the `AI_GATEWAY_API_KEY` environment variable in your `.env.local` file.
+## Limitaciones y estado actual
 
-With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can also switch to direct LLM providers like [OpenAI](https://openai.com), [Anthropic](https://anthropic.com), [Cohere](https://cohere.com/), and [many more](https://ai-sdk.dev/providers/ai-sdk-providers) with just a few lines of code.
-
-### Archivo (`film-agent`) gateway routing
-
-Archivo mode uses the `film-agent` model id defined in [`lib/ai/providers.ts`](lib/ai/providers.ts). By default the handler always talks to the OpenAI models exposed through the Vercel AI Gateway. If you need to route Archivo traffic through a dedicated gateway instance, set **both** `AI_GATEWAY_FILM_AGENT_BASE_URL` and `AI_GATEWAY_FILM_AGENT_API_KEY` (see [`.env.example`](.env.example)). Only Vercel AI Gateway endpoints are supported—legacy Grok/xAI URLs are ignored so the flow never falls back to the deprecated provider.
-
-## Deploy Your Own
-
-You can deploy your own version of the Next.js AI Chatbot to Vercel with one click:
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/templates/next.js/nextjs-ai-chatbot)
-
-## Running locally
-
-You will need to use the environment variables [defined in `.env.example`](.env.example) to run Next.js AI Chatbot. It's recommended you use [Vercel Environment Variables](https://vercel.com/docs/projects/environment-variables) for this, but a `.env` file is all that is necessary.
-
-> Note: You should not commit your `.env` file or it will expose secrets that will allow others to control access to your various AI and authentication provider accounts.
-
-1. Install Vercel CLI: `npm i -g vercel`
-2. Link local instance with Vercel and GitHub accounts (creates `.vercel` directory): `vercel link`
-3. Download your environment variables: `vercel env pull`
-
-> For Neon/Vercel Postgres deployments expose both `POSTGRES_URL` (for application runtime) and `POSTGRES_URL_NON_POOLING` (for migrations/extensions). The `db:migrate` script automatically falls back to `POSTGRES_URL` when the non-pooling string is unavailable.
-
-```bash
-pnpm install
-pnpm db:migrate # Setup database or apply latest database changes
-pnpm dev
-```
-
-Your app template should now be running on [localhost:3000](http://localhost:3000).
-
-### Vercel build configuration
-
-When deploying to Vercel make sure migrations run before the `scripts/ingest-mafi-shots.ts` script executes:
-
-1. In **Project Settings → Build & Development Settings**, set the **Build Command** to `pnpm run build` (or explicitly `pnpm db:migrate && pnpm ingest:mafi && next build`). This guarantees the database schema exists before the ingestion script verifies the tables.
-2. Add either `POSTGRES_URL_NON_POOLING` or `POSTGRES_URL` to the **Build** environment scope (in addition to the Runtime scope). `lib/db/migrate.ts` and the ingest script both exit early when they cannot connect to the database during the build.
-3. Redeploy and confirm that the build log for `pnpm ingest:mafi` no longer prints the missing-table warning. That log line only appears when the schema has not been provisioned yet.
-
-### Updating the MAFI shot archive
-
-The MAFI archive stored in `data/mafi-shots/` is ingested automatically after `pnpm install` thanks to the `postinstall` script, which runs `pnpm db:migrate && pnpm ingest:mafi`. The same migration + ingestion pair now also runs before `next build`, so Vercel deployments always migrate and ingest during the build step without additional configuration. The ingestion script verifies that the `shots` tables exist and will instruct you to run the migration if they are missing. Run the ingestion script manually whenever you add or update markdown files to refresh the database incrementally:
-
-```bash
-pnpm ingest:mafi
-```
-
-Pass `-- --prune` to remove database records for files that no longer exist locally:
-
-```bash
-pnpm ingest:mafi -- --prune
-```
+- El sistema se basa en el archivo MAFI (2011–2024); no cubre todo el audiovisual chileno.
+- Es un proyecto en desarrollo y puede ajustarse según el feedback de quienes lo usan.

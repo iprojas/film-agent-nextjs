@@ -91,7 +91,10 @@ function PlaylistEntry({
       <div className="space-y-3">
         <div>
           <h3 className="text-2xl font-semibold leading-snug">{entry.title}</h3>
-          <p className="text-sm text-muted-foreground">{entry.reason}</p>
+          <p className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">
+            Por qué aparece en tu ruta
+          </p>
+          <p className="text-sm text-foreground">{entry.reason}</p>
           {entry.supportingDetail ? (
             <p className="text-sm text-muted-foreground/80">
               {entry.supportingDetail}
@@ -194,17 +197,22 @@ export const mafiPlaylistArtifact = new Artifact<"mafi-playlist">({
           </p>
           <div className="rounded-3xl border border-border bg-muted/30 p-4">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">
-              Comentario general
+              Comentario general del agente
             </div>
             <p className="mt-1 text-base leading-relaxed text-foreground">
               {parsed.generalComment}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Camino contigo: si quieres afinar la ruta, pide atmósferas, gestos,
+              lugares o relaciones que te interesen y te propongo más planos.
             </p>
           </div>
         </section>
 
         {parsed.playlist.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-muted-foreground/40 bg-muted/20 p-6 text-center text-sm text-muted-foreground">
-            No se encontraron planos relevantes para esta consigna.
+            No encontré planos cercanos a esta consigna, pero puedo intentarlo de
+            nuevo si me das alguna pista adicional de tono, época o lugar.
           </div>
         ) : (
           <ol className="space-y-8">
