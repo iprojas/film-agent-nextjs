@@ -24,7 +24,7 @@ import {
 } from "@/lib/ai/mafi-retrieval";
 import { type MafiAnswer, mafiAnswerSchema } from "@/lib/ai/mafi-schema";
 import type { ChatModel } from "@/lib/ai/models";
-import { filmAgentGateway, myProvider } from "@/lib/ai/providers";
+import { filmAgentGateway, myProvider, utilityProvider } from "@/lib/ai/providers";
 import type { MafiPlaylistDocumentContent } from "@/lib/artifacts/mafi-playlist";
 import {
   isProductionEnvironment,
@@ -619,8 +619,9 @@ export async function POST(request: Request) {
           dedupedShots
         );
 
-        const archiveModel =
-          filmAgentGateway.languageModel(archiveModelId);
+        const archiveModel = utilityProvider
+          ? utilityProvider(archiveModelId.replace(/^openai\//, ""))
+          : filmAgentGateway.languageModel(archiveModelId);
         if (process.env.NODE_ENV !== "test") {
           console.info("[chat] Archivo gateway request", {
             model: archiveModelId,
